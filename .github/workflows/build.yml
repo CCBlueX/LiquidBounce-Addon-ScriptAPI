@@ -12,6 +12,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -33,28 +37,8 @@ jobs:
         with:
           name: liquidbounce-scriptapi
           path: build/libs/*.jar
+          retention-days: 14
 
-      - name: Publish snapshot release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-
-          JAR=$(find build/libs -name '*.jar' -not -name '*-sources.jar' | head -n1)
-          [ -n "$JAR" ] || { echo "[ERROR] no jar in build/libs" >&2; exit 1; }
-          NOTES="Automatic build of \`${GITHUB_SHA::7}\` from \`main\`.
-
-          Not a stable release - it tracks whatever is on main right now."
-
-          # Recreate rather than edit: `gh release upload --clobber` cannot retarget the tag when
-          # main has moved on.
-          gh release delete snapshot --cleanup-tag --yes || true
-          gh release create snapshot "$JAR" \
-            --title "Snapshot" \
-            --notes "$NOTES" \
-            --prerelease \
-            --target "$GITHUB_SHA"
 
       - name: Attach jar to release
         if: github.event_name == 'release'
